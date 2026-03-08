@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secret Messages & Chat</title>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: #0a0a0f; color: white; min-height: 100vh; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        
+        /* Header */
+        .header { text-align: center; padding: 30px 20px; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-radius: 0 0 30px 30px; margin-bottom: 30px; position: relative; }
+        .logo { width: 70px; height: 70px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 20px; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; font-size: 30px; }
+        h1 { font-size: 26px; margin-bottom: 10px; }
+        
+        /* Navigation Tabs */
+        .nav-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            background: rgba(255,255,255,0.05);
+            padding: 5px;
+            border-radius: 15px;
+        }
+        .nav-tab {
+            flex: 1;
+            padding: 12px;
+            border-radius: 10px;
+            border: none;
+            background: transparent;
+            color: #888;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .nav-tab.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        /* Feature Cards */
+        .feature-card {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
+            border: 1px solid rgba(102, 126, 234, 0.3);
+            border-radius: 20px;
+            padding: 25px;
+            margin-bottom: 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .feature-card:hover {
+            transform: translateY(-3px);
+            border-color: #667eea;
+        }
+        .feature-card h3 {
+            font-size: 20px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .feature-card p {
+            color: #aaa;
+            font-size: 14px;
+        }
+        .feature-icon {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+        
+        /* Common Styles */
+        .box { background: #16162a; border-radius: 20px; padding: 25px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.05); }
+        .link-box { 
+            background: rgba(0,0,0,0.3); 
+            border: 2px dashed #667eea; 
+            border-radius: 15px; 
+            padding: 20px; 
+            margin: 15px 0;
+            font-family: monospace; 
+            font-size: 12px; 
+            word-break: break-all;
+            color: #667eea;
+        }
+        .btn { 
+            width: 100%; 
+            padding: 16px; 
+            border-radius: 12px; 
+            border: none; 
+            font-size: 16px; 
+            font-weight: 600; 
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .btn-secondary { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2); }
+        .btn-whatsapp { background: #25d366; color: white; }
+        .btn-danger { background: #ff4757; color: white; }
+        .btn-chat { background: linear-gradient(135deg, #00d084 0%, #00b894 100%); color: white; }
+        
+        /* Messages */
+        .message { 
+            background: rgba(0,0,0,0.2); 
+            border-radius: 15px; 
+            padding: 20px; 
+            margin-bottom: 15px; 
+            border-left: 3px solid #667eea;
+            animation: slideIn 0.4s ease;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .message.new {
+            border-left-color: #ff4757;
+            background: rgba(255, 71, 87, 0.1);
+        }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        
+        .empty { text-align: center; padding: 50px; color: #666; }
+        .toast { 
+            position: fixed; 
+            bottom: 100px; 
+            left: 50%; 
+            transform: translateX(-50%) translateY(100px); 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; 
+            padding: 16px 24px; 
+            border-radius: 50px; 
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 1000;
+            font-weight: 600;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+        .toast.error { background: #ff4757; }
+        
+        .page { display: none; }
+        .page.active { display: block; }
+        
+        /* Chat Styles */
+        .chat-container { display: flex; flex-direction: column; height: calc(100vh - 200px); }
+        .messages-area { 
+            flex: 1; 
+            overflow-y: auto; 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 15px;
+            background: #0a0a0f;
+            border-radius: 15px;
+            margin-bottom: 15px;
+        }
+        .chat-message { 
+            max-width: 80%; 
+            padding: 12px 16px; 
+            border-radius: 18px; 
+            font-size: 15px; 
+            line-height: 1.4;
+        }
+        .chat-message.sent { 
+            align-self: flex-end; 
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-bottom-right-radius: 4px;
+        }
+        .chat-message.received { 
+            align-self: flex-start; 
+            background: #16162a; 
+            border: 1px solid rgba(255,255,255,0.1);
+            border-bottom-left-radius: 4px;
+        }
+        .chat-time { font-size: 11px; color: rgba(255,255,255,0.6); margin-top: 5px; display: block; }
+        
+        .chat-input-area {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .chat-input {
+            flex: 1;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 25px;
+            padding: 12px 20px;
+            color: white;
+            font-size: 15px;
+            outline: none;
+        }
+        .chat-input:focus { border-color: #667eea; }
+        .chat-send {
+            width: 45px; height: 45px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none; border-radius: 50%;
+            color: white; font-size: 18px;
+            cursor: pointer; display: flex;
+            align-items: center; justify-content: center;
+        }
+        
+        .typing-indicator {
+            align-self: flex-start;
+            background: #16162a;
+            padding: 10px 15px;
+            border-radius: 15px;
+            font-size: 13px;
+            color: #888;
+            display: none;
+        }
+        .typing-indicator.show { display: block; }
+        
+        /* Modal */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; display: none; align-items: center; justify-content: center; padding: 20px; }
+        .modal-overlay.show { display: flex; }
+        .modal { background: #16162a; border-radius: 20px; padding: 25px; width: 100%; max-width: 400px; border: 1px solid rgba(255,255,255,0.1); }
+        .modal-close { background: none; border: none; color: #888; font-size: 24px; cursor: pointer; float: right; }
+        .reply-btn { padding: 15px; border-radius: 12px; border: none; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; margin-bottom: 10px; }
+        .reply-whatsapp { background: #25d366; color: white; }
+        .reply-copy { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2); }
+        
+        /* Debug */
+        .debug-box { 
+            background: rgba(255, 193, 7, 0.1); 
+            border: 1px solid rgba(255, 193, 7, 0.3); 
+            color: #ffc107; 
+            padding: 10px; 
+            border-radius: 8px; 
+            font-size: 11px; 
+            margin-bottom: 15px;
+            font-family: monospace;
+            word-break: break-all;
+        }
+        
+        textarea { 
+            width: 100%; min-height: 150px; padding: 15px; border-radius: 15px; 
+            border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2); 
+            color: white; font-size: 16px; margin-bottom: 15px; resize: vertical;
+        }
+        textarea:focus { outline: none; border-color: #667eea; }
+        
+        .notif-badge {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: #ff4757;
+            color: white;
+            min-width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            padding: 0 8px;
+        }
+        .notif-badge.show { display: flex; }
+    </style>
+</head>
+<body>
+
+<!-- ==================== MAIN MENU PAGE ==================== -->
+<div id="menuPage" class="page active">
+    <div class="header">
+        <div class="logo">🎭</div>
+        <h1>Secret App</h1>
+        <p style="color: #888; font-size: 14px;">Anonymous messaging & chat</p>
+    </div>
+    
+    <div class="container">
+        <!-- Secret Messages Card -->
+        <div class="feature-card" onclick="showMessagesInbox()">
+            <h3>
+                <div class="feature-icon">📨</div>
+                Secret Messages
+            </h3>
+            <p>Receive anonymous messages from anyone. Share your link and get secret messages instantly.</p>
+        </div>
+        
+        <!-- Secret Chat Card -->
+        <div class="feature-card" onclick="showChatSetup()">
+            <h3>
+                <div class="feature-icon" style="background: linear-gradient(135deg, #00d084 0%, #00b894 100%);">💬</div>
+                Secret Chat
+            </h3>
+            <p>Create or join private chat rooms. Chat anonymously with friends in real-time.</p>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== SECRET MESSAGES INBOX ==================== -->
+<div id="messagesPage" class="page">
+    <div class="header">
+        <button class="btn-secondary" style="position: absolute; left: 20px; top: 20px; width: auto; padding: 8px 16px;" onclick="showMenu()">← Back</button>
+        <div class="notif-badge" id="msgBadge">0</div>
+        <div class="logo">📨</div>
+        <h1>Secret Messages</h1>
+        <p style="color: #888; font-size: 14px;">Your Anonymous Inbox</p>
+    </div>
+    
+    <div class="container">
+        <div class="debug-box" id="debugBox">
+            <strong>Your ID:</strong> <span id="debugUserId">Loading...</span>
+        </div>
+        
+        <div class="box">
+            <h3 style="margin-bottom: 15px;">🔗 Your Personal Link</h3>
+            <div class="link-box" id="msgLinkBox">Generating...</div>
+            
+            <button class="btn btn-primary" onclick="copyMsgLink()">📋 Copy Link</button>
+            <button class="btn btn-whatsapp" onclick="shareMsgWhatsApp()">📱 Share on WhatsApp</button>
+        </div>
+        
+        <div class="box">
+            <h3 style="margin-bottom: 20px;">📨 Messages <span style="background: #667eea; padding: 4px 12px; border-radius: 20px; font-size: 14px;" id="msgCount">0</span></h3>
+            <div id="messagesList">
+                <div class="empty">
+                    <div style="font-size: 50px; margin-bottom: 15px;">📭</div>
+                    <h3>No messages yet</h3>
+                    <p style="font-size: 14px; margin-top: 5px;">Share your link to start receiving!</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== SECRET MESSAGES SEND PAGE ==================== -->
+<div id="msgSendPage" class="page">
+    <div class="header">
+        <div class="logo">🎭</div>
+        <h1>Send Anonymously</h1>
+        <p style="color: #888; font-size: 14px;">100% Secret & Anonymous</p>
+    </div>
+    
+    <div class="container" style="padding-top: 30px;">
+        <div class="box">
+            <div style="text-align: center; margin-bottom: 25px;">
+                <div style="width: 60px; height: 60px; background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 15px; font-size: 24px;">👤</div>
+                <div style="color: #888; font-size: 14px;">Sending anonymous message to</div>
+            </div>
+            
+            <textarea id="msgText" placeholder="Type your anonymous message here..."></textarea>
+            <button class="btn btn-primary" onclick="sendAnonymousMessage()" id="anonSendBtn">🚀 Send Message</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MESSAGE SUCCESS PAGE ==================== -->
+<div id="msgSuccessPage" class="page">
+    <div class="container" style="text-align: center; padding-top: 100px;">
+        <div style="width: 100px; height: 100px; background: #00d084; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 30px; font-size: 50px;">✅</div>
+        <h1 style="margin-bottom: 15px;">Message Sent!</h1>
+        <p style="color: #888; margin-bottom: 30px;">Your anonymous message was delivered instantly.</p>
+        <button class="btn btn-primary" onclick="sendAnotherAnon()">Send Another</button>
+        <button class="btn btn-secondary" onclick="showMenu()" style="margin-top: 10px;">Back to Home</button>
+    </div>
+</div>
+
+<!-- ==================== SECRET CHAT SETUP ==================== -->
+<div id="chatSetupPage" class="page">
+    <div class="header">
+        <button class="btn-secondary" style="position: absolute; left: 20px; top: 20px; width: auto; padding: 8px 16px;" onclick="showMenu()">← Back</button>
+        <div class="logo">💬</div>
+        <h1>Secret Chat</h1>
+        <p style="color: #888; font-size: 14px;">Create or join a private room</p>
+    </div>
+    
+    <div class="container" style="padding-top: 30px;">
+        <div class="box">
+            <h3 style="margin-bottom: 15px;">🔑 Room Code</h3>
+            <input type="text" id="roomInput" placeholder="Enter room code (e.g., pizza123)" maxlength="20" 
+                   style="width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 15px; color: white; font-size: 16px; margin-bottom: 15px; text-align: center; font-family: monospace;">
+            
+            <button class="btn btn-chat" onclick="joinChatRoom()">🔓 Join / Create Room</button>
+            
+            <div style="text-align: center; margin: 20px 0; color: #666; font-size: 14px;">— OR —</div>
+            
+            <button class="btn btn-secondary" onclick="createRandomChatRoom()">🎲 Create Random Room</button>
+        </div>
+        
+        <div class="box" id="chatLinkBox" style="display: none;">
+            <h3 style="margin-bottom: 15px;">🔗 Invite Link</h3>
+            <div class="link-box" id="chatShareLink"></div>
+            <button class="btn btn-primary" onclick="copyChatLink()">📋 Copy Link</button>
+            <button class="btn btn-whatsapp" onclick="shareChatWhatsApp()">📱 Share on WhatsApp</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== SECRET CHAT ROOM ==================== -->
+<div id="chatRoomPage" class="page">
+    <div class="header" style="padding: 15px 20px;">
+        <button class="btn-secondary" style="position: absolute; left: 20px; top: 15px; width: auto; padding: 8px 16px;" onclick="leaveChatRoom()">← Leave</button>
+        <div style="margin: 0 auto; text-align: center;">
+            <div style="font-size: 18px; font-weight: 600;" id="chatRoomName">Room Name</div>
+            <div style="font-size: 12px; color: #00d084; margin-top: 3px;">
+                <span style="display: inline-block; width: 6px; height: 6px; background: #00d084; border-radius: 50%; margin-right: 5px; animation: pulse 2s infinite;"></span>
+                Live Chat
+            </div>
+        </div>
+    </div>
+    
+    <div class="container" style="flex: 1; display: flex; flex-direction: column; height: calc(100vh - 80px); padding-bottom: 20px;">
+        <div class="messages-area" id="chatMessagesArea">
+            <div class="typing-indicator" id="chatTyping">✏️ Someone is typing...</div>
+        </div>
+        
+        <div class="chat-input-area">
+            <input type="text" class="chat-input" id="chatInput" placeholder="Type a message..." maxlength="500" 
+                   onkeypress="handleChatKeyPress(event)" oninput="handleChatTyping()">
+            <button class="chat-send" onclick="sendChatMessage()">➤</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== REPLY MODAL ==================== -->
+<div class="modal-overlay" id="replyModal">
+    <div class="modal">
+        <button class="modal-close" onclick="closeReplyModal()">×</button>
+        <h3 style="margin-bottom: 15px;">💬 Reply to Message</h3>
+        <div style="background: rgba(0,0,0,0.3); border-radius: 12px; padding: 15px; margin-bottom: 20px; font-size: 14px; color: #aaa;">
+            <strong style="color: white;">Original:</strong>
+            <div id="modalOriginalText" style="margin-top: 8px;"></div>
+        </div>
+        <button class="reply-btn reply-whatsapp" onclick="openWhatsAppReply()">📱 Open WhatsApp</button>
+        <button class="reply-btn reply-copy" onclick="copyReplyText()">📋 Copy Message</button>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================
+// FIREBASE CONFIG
+// ============================================
+const firebaseConfig = {
+    apiKey: "AIzaSyCQoLZal5KkUGnlOLYg9Xg6DOL2LCMU3LE",
+    authDomain: "secret-messages-ca23c.firebaseapp.com",
+    databaseURL: "https://secret-messages-ca23c-default-rtdb.firebaseio.com",
+    projectId: "secret-messages-ca23c",
+    storageBucket: "secret-messages-ca23c.firebasestorage.app",
+    messagingSenderId: "992606318003",
+    appId: "1:992606318003:web:cde3aaafe45f45e098afc6",
+    measurementId: "G-ESFRQVNF9R"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+// ============================================
+// GLOBAL VARIABLES
+// ============================================
+let myUserId = null;
+let msgUserId = null;
+let msgRecipientId = null;
+let currentChatRoom = null;
+let chatMyId = null;
+let messagesRef = null;
+let chatMessagesRef = null;
+let chatTypingRef = null;
+let chatTypingTimeout = null;
+let currentReplyMsg = null;
+let unreadMsgCount = 0;
+
+// ============================================
+// INITIALIZATION
+// ============================================
+function init() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const userParam = urlParams.get('user');
+    const roomParam = urlParams.get('room');
+    
+    if (userParam) {
+        // Someone clicked a message link - show send page
+        msgRecipientId = userParam;
+        showPage('msgSendPage');
+    } else if (roomParam) {
+        // Someone clicked a chat link - auto join room
+        autoJoinChatRoom(roomParam);
+    } else {
+        // Normal open - show menu
+        showPage('menuPage');
+    }
+}
+
+// ============================================
+// NAVIGATION
+// ============================================
+function showPage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+}
+
+function showMenu() {
+    showPage('menuPage');
+}
+
+// ============================================
+// SECRET MESSAGES FUNCTIONS
+// ============================================
+function showMessagesInbox() {
+    showPage('messagesPage');
+    setupMessagesInbox();
+}
+
+function setupMessagesInbox() {
+    // Get or create persistent user ID
+    msgUserId = localStorage.getItem('secretDropUserId');
+    if (!msgUserId) {
+        msgUserId = 'u' + Date.now().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 5);
+        localStorage.setItem('secretDropUserId', msgUserId);
+    }
+    
+    // Show debug info
+    document.getElementById('debugUserId').textContent = msgUserId;
+    
+    // Generate shareable link
+    const currentUrl = window.location.origin + window.location.pathname;
+    const shareUrl = currentUrl + '?user=' + msgUserId;
+    document.getElementById('msgLinkBox').textContent = shareUrl;
+    
+    // Listen for messages
+    messagesRef = database.ref('messages/' + msgUserId);
+    messagesRef.on('child_added', (snapshot) => {
+        const msg = snapshot.val();
+        msg.firebaseKey = snapshot.key;
+        const isNew = Date.now() - msg.time < 10000;
+        addMessageToInbox(msg, isNew);
+    });
+    
+    // Load existing
+    messagesRef.once('value', (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+            Object.keys(data).forEach(key => {
+                const msg = data[key];
+                msg.firebaseKey = key;
+                addMessageToInbox(msg, false);
+            });
+        }
+    });
+}
+
+let inboxMessages = [];
+let inboxMessageKeys = new Set();
+
+function addMessageToInbox(msg, isNew) {
+    if (inboxMessageKeys.has(msg.firebaseKey)) return;
+    inboxMessageKeys.add(msg.firebaseKey);
+    inboxMessages.unshift(msg);
+    
+    if (isNew) {
+        unreadMsgCount++;
+        updateMsgBadge();
+        showToast('📨 New secret message!');
+    }
+    
+    renderInboxMessages(isNew);
+    document.getElementById('msgCount').textContent = inboxMessages.length;
+}
+
+function renderInboxMessages(highlightNew) {
+    const container = document.getElementById('messagesList');
+    if (inboxMessages.length === 0) return;
+    
+    container.innerHTML = inboxMessages.map((msg, index) => `
+        <div class="message ${index === 0 && highlightNew ? 'new' : ''}" onclick="openReplyModal(${index})">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                <div style="width: 35px; height: 35px; background: linear-gradient(135deg, #667eea, #764ba2); border-radius: 50%; display: flex; align-items: center; justify-content: center;">🎭</div>
+                <div style="font-weight: 600;">Anonymous</div>
+                <div style="color: #666; font-size: 12px; margin-left: auto;">${formatTime(msg.time)}</div>
+                ${index === 0 && highlightNew ? '<span style="background: #ff4757; color: white; padding: 2px 8px; border-radius: 10px; font-size: 10px;">NEW</span>' : ''}
+            </div>
+            <div style="color: #ddd; line-height: 1.6;">${escapeHtml(msg.text)}</div>
+            <div style="font-size: 11px; color: #25d366; margin-top: 10px;">💬 Tap to reply</div>
+        </div>
+    `).join('');
+}
+
+function updateMsgBadge() {
+    const badge = document.getElementById('msgBadge');
+    if (unreadMsgCount > 0) {
+        badge.textContent = unreadMsgCount > 99 ? '99+' : unreadMsgCount;
+        badge.classList.add('show');
+    } else {
+        badge.classList.remove('show');
+    }
+}
+
+function copyMsgLink() {
+    const link = document.getElementById('msgLinkBox').textContent;
+    navigator.clipboard.writeText(link).then(() => showToast('✅ Link copied!'));
+}
+
+function shareMsgWhatsApp() {
+    const link = document.getElementById('msgLinkBox').textContent;
+    const text = `Send me anonymous messages! 🎭\n\n${link}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+function sendAnonymousMessage() {
+    const text = document.getElementById('msgText').value.trim();
+    if (!text) { showToast('❌ Please type a message'); return; }
+    if (!msgRecipientId) { showToast('❌ No recipient found'); return; }
+
+    const btn = document.getElementById('anonSendBtn');
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Sending...';
+
+    const messageData = {
+        text: text,
+        time: Date.now(),
+        to: msgRecipientId,
+        read: false
+    };
+
+    database.ref('messages/' + msgRecipientId).push(messageData)
+        .then(() => {
+            showPage('msgSuccessPage');
+        })
+        .catch((error) => {
+            showToast('❌ Failed to send: ' + error.message, true);
+            btn.disabled = false;
+            btn.innerHTML = '🚀 Send Message';
+        });
+}
+
+function sendAnotherAnon() {
+    document.getElementById('msgText').value = '';
+    showPage('msgSendPage');
+    document.getElementById('anonSendBtn').disabled = false;
+    document.getElementById('anonSendBtn').innerHTML = '🚀 Send Message';
+}
+
+function openReplyModal(index) {
+    currentReplyMsg = inboxMessages[index];
+    document.getElementById('modalOriginalText').textContent = currentReplyMsg.text;
+    document.getElementById('replyModal').classList.add('show');
+    
+    if (unreadMsgCount > 0) {
+        unreadMsgCount--;
+        updateMsgBadge();
+    }
+}
+
+function closeReplyModal() {
+    document.getElementById('replyModal').classList.remove('show');
+    currentReplyMsg = null;
+}
+
+function openWhatsAppReply() {
+    if (!currentReplyMsg) return;
+    const text = `*Anonymous Message:*\n"${currentReplyMsg.text}"\n\n_Reply:_ `;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    showToast('📱 WhatsApp opened!');
+    closeReplyModal();
+}
+
+function copyReplyText() {
+    if (!currentReplyMsg) return;
+    navigator.clipboard.writeText(`Anonymous: "${currentReplyMsg.text}"`).then(() => {
+        showToast('✅ Copied!');
+        closeReplyModal();
+    });
+}
+
+// ============================================
+// SECRET CHAT FUNCTIONS
+// ============================================
+function showChatSetup() {
+    showPage('chatSetupPage');
+}
+
+function createRandomChatRoom() {
+    const randomCode = Math.random().toString(36).substring(2, 8).toLowerCase();
+    document.getElementById('roomInput').value = randomCode;
+}
+
+function joinChatRoom() {
+    const code = document.getElementById('roomInput').value.trim().toLowerCase();
+    if (!code || code.length < 3) {
+        showToast('❌ Enter at least 3 characters');
+        return;
+    }
+    enterChatRoom(code);
+}
+
+function autoJoinChatRoom(code) {
+    document.getElementById('roomInput').value = code;
+    enterChatRoom(code);
+}
+
+function enterChatRoom(roomCode) {
+    currentChatRoom = roomCode.replace(/[^a-z0-9]/g, '');
+    chatMyId = 'chatter_' + Math.random().toString(36).substring(2, 7);
+    
+    // Update UI
+    document.getElementById('chatRoomName').textContent = 'Room: ' + currentChatRoom;
+    showPage('chatRoomPage');
+    
+    // Generate share link
+    const currentUrl = window.location.origin + window.location.pathname;
+    const shareUrl = currentUrl + '?room=' + currentChatRoom;
+    document.getElementById('chatShareLink').textContent = shareUrl;
+    document.getElementById('chatLinkBox').style.display = 'block';
+    
+    // Setup Firebase listeners
+    setupChatListeners();
+    
+    showToast('✅ Joined room: ' + currentChatRoom);
+}
+
+function setupChatListeners() {
+    // Listen for messages
+    chatMessagesRef = database.ref('chats/' + currentChatRoom + '/messages');
+    chatMessagesRef.on('child_added', (snapshot) => {
+        const msg = snapshot.val();
+        displayChatMessage(msg);
+    });
+    
+    // Listen for typing
+    chatTypingRef = database.ref('chats/' + currentChatRoom + '/typing');
+    chatTypingRef.on('value', (snapshot) => {
+        const data = snapshot.val();
+        const indicator = document.getElementById('chatTyping');
+        if (data && data.user !== chatMyId && Date.now() - data.time < 3000) {
+            indicator.classList.add('show');
+        } else {
+            indicator.classList.remove('show');
+        }
+    });
+}
+
+function displayChatMessage(msg) {
+    const container = document.getElementById('chatMessagesArea');
+    const isMine = msg.userId === chatMyId;
+    
+    const msgDiv = document.createElement('div');
+    msgDiv.className = 'chat-message ' + (isMine ? 'sent' : 'received');
+    msgDiv.innerHTML = `
+        ${escapeHtml(msg.text)}
+        <span class="chat-time">${formatTime(msg.time)}</span>
+    `;
+    
+    // Insert before typing indicator
+    const typingIndicator = document.getElementById('chatTyping');
+    container.insertBefore(msgDiv, typingIndicator);
+    
+    // Scroll to bottom
+    container.scrollTop = container.scrollHeight;
+    
+    // Play sound if received
+    if (!isMine) {
+        playChatSound();
+    }
+}
+
+function sendChatMessage() {
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+    
+    if (!text || !currentChatRoom) return;
+    
+    const messageData = {
+        text: text,
+        userId: chatMyId,
+        time: Date.now()
+    };
+    
+    chatMessagesRef.push(messageData);
+    input.value = '';
+    stopChatTyping();
+}
+
+function handleChatKeyPress(e) {
+    if (e.key === 'Enter') sendChatMessage();
+}
+
+function handleChatTyping() {
+    if (!currentChatRoom) return;
+    
+    chatTypingRef.set({
+        user: chatMyId,
+        time: Date.now()
+    });
+    
+    clearTimeout(chatTypingTimeout);
+    chatTypingTimeout = setTimeout(stopChatTyping, 3000);
+}
+
+function stopChatTyping() {
+    if (chatTypingRef) chatTypingRef.remove();
+}
+
+function leaveChatRoom() {
+    if (confirm('Leave this chat room?')) {
+        if (chatMessagesRef) chatMessagesRef.off();
+        if (chatTypingRef) chatTypingRef.off();
+        
+        currentChatRoom = null;
+        document.getElementById('chatMessagesArea').innerHTML = '<div class="typing-indicator" id="chatTyping">✏️ Someone is typing...</div>';
+        document.getElementById('chatInput').value = '';
+        
+        showPage('chatSetupPage');
+    }
+}
+
+function copyChatLink() {
+    const link = document.getElementById('chatShareLink').textContent;
+    navigator.clipboard.writeText(link).then(() => showToast('✅ Link copied!'));
+}
+
+function shareChatWhatsApp() {
+    const link = document.getElementById('chatShareLink').textContent;
+    const text = `Join my secret chat room! 💬\n\n${link}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+// ============================================
+// UTILITY FUNCTIONS
+// ============================================
+function formatTime(ts) {
+    return new Date(ts).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function showToast(msg, isError) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isError ? ' error' : '');
+    setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function playChatSound() {
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 800;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.3);
+    } catch(e) {}
+}
+
+// Close modal on outside click
+document.getElementById('replyModal').addEventListener('click', function(e) {
+    if (e.target === this) closeReplyModal();
+});
+
+// Start
+window.onload = init;
+</script>
+
+</body>
+</html>
